@@ -40,8 +40,11 @@ async function init(): Promise<void> {
 
   try {
     // Thử GPU trước (nhanh hơn), máy không hỗ trợ thì dùng CPU
+    // Trong worker không có trang web để MediaPipe tự tạo canvas cho GPU,
+    // nên phải đưa sẵn một OffscreenCanvas. Thiếu dòng này GPU hỏng và tụt xuống CPU (chậm ~6 lần).
     landmarker = await mediapipe.HandLandmarker.createFromOptions(vision, {
       ...commonOpts,
+      canvas: new OffscreenCanvas(1, 1),
       baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: 'GPU' },
     });
   } catch {
