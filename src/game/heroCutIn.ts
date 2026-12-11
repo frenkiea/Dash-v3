@@ -67,7 +67,7 @@ interface ImageHeroConfig {
 
 const IMAGE_HERO_CONFIGS: Record<string, ImageHeroConfig> = {
   vegeta: {
-    src: '/src/assets/images/vegeta_final_flash_cutin_1796741359392.jpg',
+    src: import.meta.env.BASE_URL + 'src/assets/images/vegeta_final_flash_cutin_1796741359392.jpg',
     crop: [0.02, 0.0, 0.80, 0.94],
     snapSrc: [0.68, 0.60],
     tipSrc: [0.752, 0.585],
@@ -77,7 +77,7 @@ const IMAGE_HERO_CONFIGS: Record<string, ImageHeroConfig> = {
     handZoneX: 0.66,
   },
   goku: {
-    src: '/src/assets/images/goku_spirit_bomb_cutin_1796741364421.jpg',
+    src: import.meta.env.BASE_URL + 'src/assets/images/goku_spirit_bomb_cutin_1796741364421.jpg',
     crop: [0.0, 0.0, 0.92, 0.94],
     snapSrc: [0.818, 0.485],
     tipSrc: [0.872, 0.455],
@@ -89,7 +89,7 @@ const IMAGE_HERO_CONFIGS: Record<string, ImageHeroConfig> = {
     handZoneX: 0.78,
   },
   luffy: {
-    src: '/src/assets/images/luffy_haki_punch_cutin_1796741367445.jpg',
+    src: import.meta.env.BASE_URL + 'src/assets/images/luffy_haki_punch_cutin_1796741367445.jpg',
     crop: [0.0, 0.03, 0.94, 0.95],
     snapSrc: [0.83, 0.58],
     tipSrc: [0.898, 0.57],
@@ -98,7 +98,7 @@ const IMAGE_HERO_CONFIGS: Record<string, ImageHeroConfig> = {
     bottomSeedMinX: 0.42,
   },
   naruto: {
-    src: '/src/assets/images/naruto_rasenshuriken_cutin_1796741371572.jpg',
+    src: import.meta.env.BASE_URL + 'src/assets/images/naruto_rasenshuriken_cutin_1796741371572.jpg',
     crop: [0.0, 0.0, 0.98, 0.96],
     snapSrc: [0.88, 0.63],
     tipSrc: [0.942, 0.595],
@@ -108,7 +108,7 @@ const IMAGE_HERO_CONFIGS: Record<string, ImageHeroConfig> = {
     handZoneX: 0.78,
   },
   ichigo: {
-    src: '/src/assets/images/ichigo_mugetsu_cutin_1796741372159.jpg',
+    src: import.meta.env.BASE_URL + 'src/assets/images/ichigo_mugetsu_cutin_1796741372159.jpg',
     crop: [0.0, 0.10, 0.99, 0.82],
     snapSrc: [0.76, 0.485],
     tipSrc: [0.958, 0.39],
@@ -117,7 +117,7 @@ const IMAGE_HERO_CONFIGS: Record<string, ImageHeroConfig> = {
     bottomSeedMinX: 0.36,
   },
   eren: {
-    src: '/src/assets/images/eren_s1_bite_blood_cutin_1796746392330.jpg',
+    src: import.meta.env.BASE_URL + 'src/assets/images/eren_s1_bite_blood_cutin_1796746392330.jpg',
     crop: [0.0, 0.0, 0.96, 0.96],
     snapSrc: [0.65, 0.65],
     tipSrc: [0.76, 0.56],
@@ -128,7 +128,7 @@ const IMAGE_HERO_CONFIGS: Record<string, ImageHeroConfig> = {
     handZoneX: 0.72,
   },
   armin: {
-    src: '/src/assets/images/armin_colossal_bite_cutin_1796746842783.jpg',
+    src: import.meta.env.BASE_URL + 'src/assets/images/armin_colossal_bite_cutin_1796746842783.jpg',
     crop: [0.0, 0.0, 0.96, 0.96],
     snapSrc: [0.55, 0.56],
     tipSrc: [0.68, 0.52],
@@ -139,7 +139,7 @@ const IMAGE_HERO_CONFIGS: Record<string, ImageHeroConfig> = {
     handZoneX: 0.68,
   },
   'prism-king': {
-    src: '/src/assets/images/prism_king_galaxy_cutin_1796741373517.jpg',
+    src: import.meta.env.BASE_URL + 'src/assets/images/prism_king_galaxy_cutin_1796741373517.jpg',
     crop: [0.0, 0.01, 0.99, 0.95],
     snapSrc: [0.895, 0.66],
     tipSrc: [0.962, 0.648],

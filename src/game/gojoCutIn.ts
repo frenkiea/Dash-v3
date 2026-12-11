@@ -1,6 +1,6 @@
 import type { HollowPurpleState } from './types';
 
-const GOJO_CUTIN_SRC = '/src/assets/images/gojo_hollow_purple_cutin_1796689469014.jpg';
+const GOJO_CUTIN_SRC = import.meta.env.BASE_URL + 'src/assets/images/gojo_hollow_purple_cutin_1796689469014.jpg';
 
 // Normalized crop window on the 1376x768 source artwork (removes empty top & right black margins)
 const CROP_X = 0.0;
