@@ -1,0 +1,53 @@
+BỘ NÃO NHẬN DIỆN CỬ CHỈ TAY - HƯỚNG DẪN CHO NGƯỜI LÀM GIAO DIỆN
+=================================================================
+
+BỘ NÃO LÀM GÌ
+  Mở webcam, tìm bàn tay PHẢI, đoán cử chỉ, rồi trả về hành động cho game:
+    Nắm tay  -> "run"          (chạy)
+    1 ngón   -> "jump"         (nhảy)
+    Xòe tay  -> "double_jump"  (nhảy đôi)
+    Khác / không thấy tay phải -> "run"
+  Bộ não KHÔNG có giao diện. Giao diện (game, hiệu ứng, nút bấm...) do bạn tự làm.
+
+CÁC FILE (để cùng một thư mục)
+  gesture_weights.js   - trọng số model (nhóm train ra, thay file này khi có model mới)
+  gesture_brain.js     - bộ não
+  vi_du.html           - ví dụ nhỏ nhất cách dùng, bấm đúp để chạy thử
+
+CÁCH NẠP VÀO TRANG CỦA BẠN (đúng thứ tự)
+  <script src="gesture_weights.js"></script>
+  <script src="gesture_brain.js"></script>
+
+CÁC HÀM
+  GestureBrain.start({ onUpdate: hamCuaBan })
+      Tải MediaPipe, mở webcam, bắt đầu nhận diện. Trả về Promise.
+      Phải gọi khi người dùng BẤM NÚT (trình duyệt yêu cầu, nhất là iPhone).
+      onUpdate (không bắt buộc): được gọi mỗi khi có kết quả mới, nhận vào "state".
+
+  GestureBrain.getState()
+      Lấy kết quả mới nhất bất cứ lúc nào (ví dụ đọc trong vòng lặp game).
+
+  GestureBrain.getCameraCanvas()
+      Trả về một <canvas> chứa hình webcam đã lật như soi gương (640x480).
+      Có thể gắn thẳng vào trang, hoặc vẽ lại bằng drawImage.
+
+  GestureBrain.stop()
+      Dừng nhận diện và tắt webcam.
+
+  Hằng số: GestureBrain.ACTION_RUN (0), ACTION_JUMP (1), ACTION_DOUBLE_JUMP (2)
+
+NỘI DUNG CỦA "state"
+  ready          true khi đã sẵn sàng
+  action         0 / 1 / 2 - hành động ĐÃ LỌC NHIỄU, game nên dùng cái này
+  actionName     "run" / "jump" / "double_jump"
+  handFound      có thấy tay phải không
+  className      lớp model đoán: "Nắm tay", "1 ngón", "Xòe tay", "Khác"
+  confidence     độ tự tin của lớp đó, từ 0 đến 1
+  probabilities  mảng xác suất của 4 lớp, cùng thứ tự GestureBrain.CLASS_NAMES
+  landmarks      21 điểm bàn tay {x, y} (0 đến 1, theo hình đã lật), hoặc null
+
+LƯU Ý
+  - Cần Internet để tải MediaPipe.
+  - Mở bằng bấm đúp vẫn chạy. Đưa lên web phải dùng https (GitHub Pages là https).
+  - Hành động "jump" giữ nguyên chừng nào người chơi còn giơ 1 ngón:
+    game tự quyết định nhảy 1 lần hay nhảy liên tục.

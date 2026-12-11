@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Prismatic Aura — Tốc Độ Ánh Sáng - AI Cử Chỉ</title>
+    <meta
+      name="description"
+      content="Trò chơi Geometry Dash điều khiển bằng mô hình AI nhận diện cử chỉ tay (Nắm tay, 1 ngón, Xòe tay) qua webcam kết hợp đồ họa hình học sắc nét và đa dạng chướng ngại vật."
+    />
+    <meta property="og:title" content="Prismatic Aura — Tốc Độ Ánh Sáng - AI Cử Chỉ" />
+    <meta
+      property="og:description"
+      content="Trò chơi Geometry Dash điều khiển bằng mô hình AI nhận diện cử chỉ tay qua webcam — Đồ án Nhập môn Trí tuệ Nhân tạo."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Nạp trọng số model v3 (49 số đầu vào, 6 lớp) TRƯỚC, sau đó nạp bộ não GestureBrain -->
+    <script src="/model_v3/gesture_weights.js"></script>
+    <script src="/assets/aistudio/v2/gesture_brain.js"></script>
+  </head>
+  <body class="bg-[#090d1a] text-[#f4f7ff] antialiased selection:bg-[#00f0ff] selection:text-[#090d1a] overflow-hidden">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
