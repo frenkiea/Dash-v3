@@ -509,7 +509,7 @@ export default function App() {
         },
         onUpdate: (st: GestureBrainState) => {
           const now = performance.now();
-          if (now - lastUiUpdate > 33) {
+          if (now - lastUiUpdate > 125) {
             lastUiUpdate = now;
             setGestureSnapshot({
               ...st,
@@ -683,12 +683,12 @@ export default function App() {
 
     let cssW = container.clientWidth || window.innerWidth;
     let cssH = container.clientHeight || window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resize = () => {
       cssW = container.clientWidth || window.innerWidth;
       cssH = container.clientHeight || window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.max(1, Math.floor(cssW * dpr));
       canvas.height = Math.max(1, Math.floor(cssH * dpr));
     };

@@ -307,6 +307,11 @@ export class RobustGestureBrain {
   private lastDetectTimestamp = -1;
   private lastInferRunAt = 0;
   private lastInferDurationMs = 16;
+
+  // Web Worker chạy MediaPipe ở luồng riêng (null = không dùng được, chạy trên luồng chính như cũ)
+  private worker: Worker | null = null;
+  private workerBusy = false;      // đang chờ worker trả kết quả khung trước
+  private workerSentAt = 0;        // lúc gửi khung hình cho worker
   private activeDeviceId: string | undefined = undefined;
 
   private candidateAction: GestureActionCode | null = null;
@@ -451,8 +456,64 @@ export class RobustGestureBrain {
     throw lastError ?? new Error('Không thể mở luồng video từ webcam');
   }
 
+  // Tạo worker và chờ nó nạp xong MediaPipe. Lỗi hoặc quá 30 giây -> trả về false.
+  private startWorker(): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      let worker: Worker;
+      try {
+        // Worker kiểu 'classic' (không phải 'module'): MediaPipe cần importScripts, chỉ có ở classic worker
+        worker = new Worker(new URL('./handWorker.ts', import.meta.url), { type: 'classic' });
+      } catch {
+        resolve(false);
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        worker.terminate();
+        resolve(false);
+      }, 30000);
+      worker.onmessage = (event: MessageEvent) => {
+        const message = event.data;
+        if (message.type === 'ready') {
+          window.clearTimeout(timer);
+          worker.onmessage = (e: MessageEvent) => this.onWorkerMessage(e);
+          this.worker = worker;
+          resolve(true);
+        } else if (message.type === 'error') {
+          window.clearTimeout(timer);
+          worker.terminate();
+          resolve(false);
+        }
+      };
+      worker.onerror = () => {
+        window.clearTimeout(timer);
+        worker.terminate();
+        resolve(false);
+      };
+      worker.postMessage({ type: 'init' });
+    });
+  }
+
+  private onWorkerMessage(event: MessageEvent): void {
+    const message = event.data;
+    if (message.type !== 'result') return;
+    this.workerBusy = false;
+    if (!this.running) return;
+    const now = performance.now();
+    this.lastInferDurationMs = now - this.workerSentAt;
+    this.lastInferRunAt = now;
+    this.handleResult({ landmarks: message.landmarks, handedness: message.handedness });
+  }
+
   private async ensureHandLandmarker(): Promise<void> {
-    if (this.handLandmarker) return;
+    if (this.handLandmarker || this.worker) return;
+
+    // Ưu tiên chạy MediaPipe trong worker để game không bị khựng
+    if (typeof Worker !== 'undefined' && typeof createImageBitmap !== 'undefined') {
+      const ok = await this.startWorker();
+      if (ok) return;
+    }
+
+    // Trình duyệt không hỗ trợ worker -> chạy trên luồng chính như cũ
 
     const mediapipe = await import(/* @vite-ignore */ MEDIAPIPE_URL);
     const vision = await mediapipe.FilesetResolver.forVisionTasks(WASM_URL);
@@ -561,6 +622,7 @@ export class RobustGestureBrain {
 
   public stop(): void {
     this.running = false;
+    this.workerBusy = false;
     if (this.rafId) {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = 0;
@@ -592,12 +654,29 @@ export class RobustGestureBrain {
 
   private detect(now: number): void {
     const pen = this.inferPen;
-    if (!pen || !this.handLandmarker || !window.GESTURE_WEIGHTS) return;
+    if (!pen || !window.GESTURE_WEIGHTS) return;
+    if (!this.handLandmarker && !this.worker) return;
+    if (this.worker && this.workerBusy) return;     // khung trước chưa xong thì bỏ qua khung này
     if (!this.drawLiveVideoMirrored(pen, INFER_WIDTH, INFER_HEIGHT)) return;
 
     const ts = Math.max(this.lastDetectTimestamp + 1, Math.floor(now));
     this.lastDetectTimestamp = ts;
 
+    if (this.worker) {
+      // Chụp khung hình 320x240 thành ảnh rồi chuyển hẳn cho worker (không sao chép)
+      const worker = this.worker;
+      this.workerBusy = true;
+      this.workerSentAt = performance.now();
+      createImageBitmap(this.inferCanvas).then(
+        (bitmap) => worker.postMessage({ type: 'detect', bitmap, ts }, [bitmap]),
+        () => {
+          this.workerBusy = false;
+        },
+      );
+      return;
+    }
+
+    if (!this.handLandmarker) return;
     const t0 = performance.now();
     let result: MediaPipeResult;
     try {
@@ -607,7 +686,11 @@ export class RobustGestureBrain {
     }
     this.lastInferDurationMs = performance.now() - t0;
     this.lastInferRunAt = now;
+    this.handleResult(result);
+  }
 
+  // Từ kết quả MediaPipe: chọn tay điều khiển -> model v3 -> lọc nhiễu -> cập nhật hành động
+  private handleResult(result: MediaPipeResult): void {
     const landmarks = findControlHand(result);
     let detectedAction: GestureActionCode = ACTION_RUN;
     let veryConfident = false;

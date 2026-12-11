@@ -140,7 +140,7 @@ export function AILabModal({
                 Phòng Kiểm Tra AI — GestureNet
               </h2>
               <p className="text-xs font-mono-num text-[#94a3b8]">
-                MediaPipe 21 điểm tay phải → MLP (42 → 128 → 64 → 6) · Ngưỡng 80%
+                MediaPipe 21 điểm tay phải → MLP v3 (49 → 128 → 64 → 6) · Ngưỡng 80%
               </p>
             </div>
           </div>
