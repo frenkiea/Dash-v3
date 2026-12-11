@@ -3,7 +3,7 @@
 //
 // Luồng chính gửi:   { type: 'init' }                         -> nạp MediaPipe
 //                    { type: 'detect', bitmap, ts }            -> tìm tay trong 1 khung hình
-// Worker trả về:     { type: 'ready' } hoặc { type: 'error', message }
+// Worker trả về:     { type: 'ready', delegate: 'GPU' | 'CPU' } hoặc { type: 'error', message }
 //                    { type: 'result', landmarks, handedness }
 
 const MEDIAPIPE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
@@ -17,6 +17,8 @@ interface WorkerScope {
 }
 
 const scope = self as unknown as WorkerScope;
+
+let delegateUsed = 'CPU';   // báo cho luồng chính biết đang chạy bằng GPU hay CPU
 
 let landmarker: {
   detectForVideo: (image: ImageBitmap, timestampMs: number) => {
@@ -32,7 +34,7 @@ async function init(): Promise<void> {
 
   const commonOpts = {
     runningMode: 'VIDEO',
-    numHands: 2,
+    numHands: 1,
     minHandDetectionConfidence: 0.45,
     minHandPresenceConfidence: 0.45,
     minTrackingConfidence: 0.45,
@@ -47,6 +49,7 @@ async function init(): Promise<void> {
       canvas: new OffscreenCanvas(1, 1),
       baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: 'GPU' },
     });
+    delegateUsed = 'GPU';
   } catch {
     landmarker = await mediapipe.HandLandmarker.createFromOptions(vision, {
       ...commonOpts,
@@ -61,7 +64,7 @@ scope.onmessage = async (event: MessageEvent) => {
   if (message.type === 'init') {
     try {
       await init();
-      scope.postMessage({ type: 'ready' });
+      scope.postMessage({ type: 'ready', delegate: delegateUsed });
     } catch (err) {
       scope.postMessage({ type: 'error', message: String(err) });
     }

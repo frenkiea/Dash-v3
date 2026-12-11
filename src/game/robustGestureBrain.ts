@@ -20,8 +20,8 @@ const CONFIDENCE_THRESHOLD = 0.8;
 const STABLE_FRAMES = 2;
 const INSTANT_CONFIDENCE = 0.95;
 // Chạy, Nhảy đôi (2 ngón), Lép xuống (Xòe tay) được nhận ngay ở >=95%;
-// Nhảy 1 lần (1 ngón), Tạm dừng (ngón cái xuống), Tiếp tục (ngón cái lên) luôn chờ đủ STABLE_FRAMES.
-const INSTANT_ALLOWED = [true, false, true, true, false, false];
+// Giống bản v1 cũ: Nhảy 1 lần (1 ngón) cũng được nhận ngay ở >=95%. Chỉ Tạm dừng / Tiếp tục luôn chờ đủ STABLE_FRAMES.
+const INSTANT_ALLOWED = [true, true, true, true, false, false];
 
 const ACTION_RUN: GestureActionCode = 0;
 const ACTION_JUMP: GestureActionCode = 1;
@@ -312,6 +312,7 @@ export class RobustGestureBrain {
   private worker: Worker | null = null;
   private workerBusy = false;      // đang chờ worker trả kết quả khung trước
   private workerSentAt = 0;        // lúc gửi khung hình cho worker
+  private workerFailed = false;    // worker từng bị lỗi -> từ giờ chạy trên luồng chính
   private activeDeviceId: string | undefined = undefined;
 
   private candidateAction: GestureActionCode | null = null;
@@ -456,38 +457,40 @@ export class RobustGestureBrain {
     throw lastError ?? new Error('Không thể mở luồng video từ webcam');
   }
 
-  // Tạo worker và chờ nó nạp xong MediaPipe. Lỗi hoặc quá 30 giây -> trả về false.
-  private startWorker(): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
+  // Tạo worker và chờ nó nạp xong MediaPipe.
+  // Trả về 'GPU' hoặc 'CPU' (worker đang chạy bằng gì), hoặc null nếu lỗi / quá 30 giây.
+  private startWorker(): Promise<string | null> {
+    return new Promise<string | null>((resolve) => {
       let worker: Worker;
       try {
         // Worker kiểu 'classic' (không phải 'module'): MediaPipe cần importScripts, chỉ có ở classic worker
         worker = new Worker(new URL('./handWorker.ts', import.meta.url), { type: 'classic' });
       } catch {
-        resolve(false);
+        resolve(null);
         return;
       }
       const timer = window.setTimeout(() => {
         worker.terminate();
-        resolve(false);
+        resolve(null);
       }, 30000);
       worker.onmessage = (event: MessageEvent) => {
         const message = event.data;
         if (message.type === 'ready') {
           window.clearTimeout(timer);
           worker.onmessage = (e: MessageEvent) => this.onWorkerMessage(e);
+          worker.onerror = () => this.onWorkerCrash();   // lỗi giữa chừng -> chuyển về luồng chính
           this.worker = worker;
-          resolve(true);
+          resolve(message.delegate === 'GPU' ? 'GPU' : 'CPU');
         } else if (message.type === 'error') {
           window.clearTimeout(timer);
           worker.terminate();
-          resolve(false);
+          resolve(null);
         }
       };
       worker.onerror = () => {
         window.clearTimeout(timer);
         worker.terminate();
-        resolve(false);
+        resolve(null);
       };
       worker.postMessage({ type: 'init' });
     });
@@ -498,45 +501,73 @@ export class RobustGestureBrain {
     if (message.type !== 'result') return;
     this.workerBusy = false;
     if (!this.running) return;
-    const now = performance.now();
-    this.lastInferDurationMs = now - this.workerSentAt;
-    this.lastInferRunAt = now;
+    this.lastInferDurationMs = performance.now() - this.workerSentAt;
     this.handleResult({ landmarks: message.landmarks, handedness: message.handedness });
   }
 
-  private async ensureHandLandmarker(): Promise<void> {
-    if (this.handLandmarker || this.worker) return;
-
-    // Ưu tiên chạy MediaPipe trong worker để game không bị khựng
-    if (typeof Worker !== 'undefined' && typeof createImageBitmap !== 'undefined') {
-      const ok = await this.startWorker();
-      if (ok) return;
+  // Worker chết giữa chừng: bỏ worker, nạp MediaPipe trên luồng chính để game vẫn nhận cử chỉ
+  private onWorkerCrash(): void {
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
     }
+    this.workerBusy = false;
+    this.workerFailed = true;
+    this.ensureHandLandmarker().catch(() => {});
+  }
 
-    // Trình duyệt không hỗ trợ worker -> chạy trên luồng chính như cũ
-
+  // Tạo MediaPipe trên luồng chính. gpuOnly = true: chỉ thử GPU, không được thì trả về null.
+  private async createMainThreadLandmarker(gpuOnly: boolean): Promise<RobustGestureBrain['handLandmarker']> {
     const mediapipe = await import(/* @vite-ignore */ MEDIAPIPE_URL);
     const vision = await mediapipe.FilesetResolver.forVisionTasks(WASM_URL);
 
     const commonOpts = {
       runningMode: 'VIDEO' as const,
-      numHands: 2,
+      numHands: 1,
       minHandDetectionConfidence: 0.45,
       minHandPresenceConfidence: 0.45,
       minTrackingConfidence: 0.45,
     };
 
     try {
-      this.handLandmarker = await mediapipe.HandLandmarker.createFromOptions(vision, {
+      return await mediapipe.HandLandmarker.createFromOptions(vision, {
         ...commonOpts,
         baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: 'GPU' },
       });
     } catch {
-      this.handLandmarker = await mediapipe.HandLandmarker.createFromOptions(vision, {
+      if (gpuOnly) return null;
+      return await mediapipe.HandLandmarker.createFromOptions(vision, {
         ...commonOpts,
         baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: 'CPU' },
       });
     }
+  }
+
+  private async ensureHandLandmarker(): Promise<void> {
+    if (this.handLandmarker || this.worker) return;
+
+    // Ưu tiên chạy MediaPipe trong worker để game không bị khựng
+    const canUseWorker =
+      !this.workerFailed && typeof Worker !== 'undefined' && typeof createImageBitmap !== 'undefined';
+    if (canUseWorker) {
+      const delegate = await this.startWorker();
+      if (delegate === 'GPU') return;     // tốt nhất: worker + GPU
+      if (delegate === 'CPU') {
+        // Worker chỉ chạy được CPU (chậm ~6 lần). Thử GPU trên luồng chính:
+        // được thì dùng luồng chính, không được thì giữ worker CPU (ít nhất game không bị khựng).
+        const mainGpu = await this.createMainThreadLandmarker(true);
+        const cpuWorker = this.worker as Worker | null;   // startWorker() vừa gán this.worker
+        if (mainGpu && cpuWorker) {
+          cpuWorker.terminate();
+          this.worker = null;
+          this.handLandmarker = mainGpu;
+        }
+        return;
+      }
+    }
+
+    // Không dùng được worker -> chạy trên luồng chính như bản gốc (GPU, không được thì CPU)
+    this.handLandmarker = await this.createMainThreadLandmarker(false);
   }
 
   public async start(options?: {
@@ -656,7 +687,12 @@ export class RobustGestureBrain {
     const pen = this.inferPen;
     if (!pen || !window.GESTURE_WEIGHTS) return;
     if (!this.handLandmarker && !this.worker) return;
-    if (this.worker && this.workerBusy) return;     // khung trước chưa xong thì bỏ qua khung này
+    if (this.worker && this.workerBusy) {
+      // Khung trước chưa xong thì bỏ qua khung này.
+      // Quá 1 giây chưa có kết quả (tin nhắn bị mất) thì thôi chờ, gửi khung mới.
+      if (performance.now() - this.workerSentAt < 1000) return;
+      this.workerBusy = false;
+    }
     if (!this.drawLiveVideoMirrored(pen, INFER_WIDTH, INFER_HEIGHT)) return;
 
     const ts = Math.max(this.lastDetectTimestamp + 1, Math.floor(now));
@@ -667,6 +703,7 @@ export class RobustGestureBrain {
       const worker = this.worker;
       this.workerBusy = true;
       this.workerSentAt = performance.now();
+      this.lastInferRunAt = now;
       createImageBitmap(this.inferCanvas).then(
         (bitmap) => worker.postMessage({ type: 'detect', bitmap, ts }, [bitmap]),
         () => {
@@ -747,7 +784,9 @@ export class RobustGestureBrain {
   private loop = (now: number): void => {
     if (!this.running) return;
     if (this.video && this.video.readyState >= 2) {
-      const minGapMs = Math.max(28, Math.min(65, this.lastInferDurationMs * 1.35));
+      // Có worker: gửi ngay mỗi khung hình mới của camera (giống bản v1 cũ), cờ workerBusy đã chặn gửi dồn.
+      // Không có worker (AI chạy trên luồng chính): giãn cách để game còn thời gian vẽ.
+      const minGapMs = this.worker ? 0 : Math.max(28, Math.min(65, this.lastInferDurationMs * 1.35));
       if (this.video.currentTime !== this.lastVideoTime && now - this.lastInferRunAt >= minGapMs) {
         this.lastVideoTime = this.video.currentTime;
         this.detect(now);
